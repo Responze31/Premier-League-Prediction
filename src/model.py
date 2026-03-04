@@ -32,23 +32,23 @@ class ResBlock(nn.Module):
 
 
 class Net(nn.Module):
-    """Wider MLP with residual connections and BatchNorm"""
+    """MLP with residual connections sized for tabular match data"""
     def __init__(self, d):
         super().__init__()
         self.input_proj = nn.Sequential(
-            nn.Linear(d, 256),
-            nn.BatchNorm1d(256),
+            nn.Linear(d, 128),
+            nn.BatchNorm1d(128),
             nn.ReLU(),
             nn.Dropout(0.3),
         )
-        self.res1 = ResBlock(256, dropout=0.3)
-        self.res2 = ResBlock(256, dropout=0.2)
+        self.res1 = ResBlock(128, dropout=0.3)
+        self.res2 = ResBlock(128, dropout=0.2)
         self.head = nn.Sequential(
-            nn.Linear(256, 64),
-            nn.BatchNorm1d(64),
+            nn.Linear(128, 32),
+            nn.BatchNorm1d(32),
             nn.ReLU(),
             nn.Dropout(0.2),
-            nn.Linear(64, 3),
+            nn.Linear(32, 3),
         )
 
     def forward(self, x):

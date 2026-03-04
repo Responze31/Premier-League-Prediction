@@ -7,7 +7,9 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import accuracy_score, log_loss, classification_report, confusion_matrix
-from sklearn.calibration import calibration_curve
+from sklearn.calibration import calibration_curve, CalibratedClassifierCV
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.utils.class_weight import compute_class_weight
 from scipy.optimize import minimize_scalar
 import io
 import base64
@@ -17,8 +19,8 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from datetime import datetime
 
-from src.data_loader import get_matches
-from src.features import get_res, teams_form_enhanced, add_team_strength
+from src.data_loader import get_matches, get_current_season_matches
+from src.features import get_res, teams_form_enhanced, add_team_strength, add_elo_ratings
 from src.model import MatchDS, Net
 
 
@@ -29,6 +31,11 @@ FEAT_COLS = [
     "h_momentum", "a_momentum",
     "h_rest", "a_rest",
     "h2h_home_wr",
+    "h_elo", "a_elo", "elo_diff",
+    "h_win_streak", "a_win_streak",
+    "h_clean_sheet_rate", "a_clean_sheet_rate",
+    "season_progress",
+    "h_home_ppg", "a_away_ppg", "venue_strength_diff",
 ]
 
 
@@ -51,8 +58,8 @@ def _clean_outputs(output_dir):
 
 def _vectorized_simulate(base_probs, home_idx, away_idx, current_points_arr, n_sims, n_teams):
     """Run all Monte Carlo simulations in vectorized numpy."""
-    NOISE_STD = 0.20
-    FORM_IMPACT = 0.05
+    NOISE_STD = 0.15
+    FORM_IMPACT = 0.04
     n_matches = len(home_idx)
 
     sim_points = np.tile(current_points_arr, (n_sims, 1)).astype(np.float64)
@@ -106,12 +113,14 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
         if progress_callback:
             progress_callback(msg)
 
-    # --- 1. Load training data (multiple seasons) ---
+    # --- 1. Load training data (available seasons) ---
     update("Loading training data...")
     data = []
-    for season in [2022, 2023]:
+    training_seasons = [2023, 2024]
+    for season in training_seasons:
         try:
             matches = get_matches(season)
+            count = 0
             for m in matches:
                 if m["status"] == "FINISHED":
                     data.append({
@@ -121,17 +130,25 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
                         "hg": m["score"]["fullTime"]["home"],
                         "ag": m["score"]["fullTime"]["away"],
                     })
-            update(f"Loaded {season}/{str(season+1)[-2:]} season ({sum(1 for m in matches if m['status']=='FINISHED')} matches)")
-        except Exception:
+                    count += 1
+            update(f"Loaded {season}/{str(season+1)[-2:]} season ({count} matches)")
+        except PermissionError:
             update(f"Skipping {season}/{str(season+1)[-2:]} season (not available on this API tier)")
+        except Exception as e:
+            update(f"Skipping {season}/{str(season+1)[-2:]} season (error: {str(e)[:80]})")
+
+    if not data:
+        raise RuntimeError("No training data could be loaded. Check your API token.")
 
     df = pd.DataFrame(data).sort_values("date").reset_index(drop=True)
     df["res"] = df.apply(get_res, axis=1)
+    update(f"Total training matches: {len(df)}")
 
     # --- 2. Feature engineering ---
     update("Engineering features...")
     df = teams_form_enhanced(df)
     df = add_team_strength(df, df)
+    df = add_elo_ratings(df, k=28)
 
     X = df[FEAT_COLS].values
     y = df["res"].values
@@ -151,13 +168,14 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
 
     model = Net(X.shape[1])
     opt = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
-    loss_fn = nn.CrossEntropyLoss()
+    class_weights = compute_class_weight("balanced", classes=np.array([0, 1, 2]), y=ytr)
+    loss_fn = nn.CrossEntropyLoss(weight=torch.tensor(class_weights, dtype=torch.float32))
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, mode="min", factor=0.5, patience=5, min_lr=1e-5)
 
     train_losses, val_losses = [], []
     best_val_loss = float("inf")
     patience_counter = 0
-    early_stop_patience = 10
+    early_stop_patience = 15
     best_model_state = None
 
     for e in range(epochs):
@@ -167,6 +185,7 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
             opt.zero_grad()
             loss = loss_fn(model(xb), yb)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             opt.step()
             tot += loss.item()
 
@@ -219,27 +238,60 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     result = minimize_scalar(temperature_loss, bounds=(0.5, 3.0), method="bounded")
     optimal_temp = result.x
 
-    # --- 5. Validation metrics ---
-    update("Computing validation metrics...")
-    preds_list, true_list, probs_list = [], [], []
+    # --- 5. Gradient boosting model (with isotonic calibration) ---
+    update("Training gradient boosting model...")
+    gbm_base = HistGradientBoostingClassifier(
+        max_iter=400,
+        max_depth=4,
+        learning_rate=0.05,
+        l2_regularization=0.1,
+        min_samples_leaf=10,
+        random_state=42,
+    )
+    gbm = CalibratedClassifierCV(gbm_base, cv=5, method="isotonic")
+    gbm.fit(Xtr, ytr)
+
+    # --- 5b. Optimize blend weight on validation data ---
+    update("Optimizing ensemble weights...")
+    nn_probs_list, true_list = [], []
     with torch.no_grad():
         for xb, yb in val_dl:
             out = model(xb)
-            preds_list.extend(out.argmax(1).numpy())
-            probs_list.extend(torch.softmax(out, 1).numpy())
+            nn_probs_list.extend(torch.softmax(out / optimal_temp, 1).numpy())
             true_list.extend(yb.numpy())
 
-    acc = accuracy_score(true_list, preds_list)
-    probs_array = np.vstack(probs_list)
+    nn_probs_val = np.vstack(nn_probs_list)
+    nn_probs_val = nn_probs_val / nn_probs_val.sum(axis=1, keepdims=True)
+    gbm_probs_val = gbm.predict_proba(Xva)
+
+    def blend_loss(nn_weight):
+        blended = nn_weight * nn_probs_val + (1 - nn_weight) * gbm_probs_val
+        blended = blended / blended.sum(axis=1, keepdims=True)
+        return log_loss(true_list, blended)
+
+    blend_result = minimize_scalar(blend_loss, bounds=(0.1, 0.9), method="bounded")
+    nn_weight = blend_result.x
+    gbm_weight = 1.0 - nn_weight
+
+    # --- 5c. Validation metrics (blended ensemble) ---
+    update("Computing validation metrics...")
+    probs_array = nn_weight * nn_probs_val + gbm_weight * gbm_probs_val
     probs_array = probs_array / probs_array.sum(axis=1, keepdims=True)
+    preds_list = probs_array.argmax(axis=1).tolist()
+
+    acc = accuracy_score(true_list, preds_list)
     logloss = log_loss(true_list, probs_array)
     baseline_acc = accuracy_score(true_list, [0] * len(true_list))
     class_report = classification_report(true_list, preds_list, target_names=["Home", "Away", "Draw"], output_dict=True)
 
+    update(f"Blend weights: NN={nn_weight:.2f} / GBM={gbm_weight:.2f}")
+
     # --- 6. Load current season ---
     update("Loading current season data...")
     data_25 = []
-    for m in get_matches(2025):
+    current_matches, data_source = get_current_season_matches(2025)
+    update(f"Using {data_source} for current season")
+    for m in current_matches:
         data_25.append({
             "date": m["utcDate"],
             "home": m["homeTeam"]["name"],
@@ -251,7 +303,9 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
 
     df25 = pd.DataFrame(data_25).sort_values("date").reset_index(drop=True)
     played = df25[df25.status == "FINISHED"].copy()
-    future = df25[df25.status == "TIMED"].copy()
+    future = df25[df25.status.isin(["TIMED", "SCHEDULED"])].copy()
+
+    update(f"Current season: {len(played)} played, {len(future)} remaining")
 
     # --- 7. Feature prep for predictions ---
     update("Preparing prediction features...")
@@ -268,15 +322,21 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
 
     all_historical = pd.concat([df[base_cols], played_base], ignore_index=True)
     all_games = add_team_strength(all_games, all_historical)
+    n_played_total = len(df_base) + len(played_base)
+    all_games = add_elo_ratings(all_games, k=28, n_update=n_played_total)
 
     future_feat = all_games.iloc[-len(future):][FEAT_COLS].values
     future_feat = sc.transform(future_feat)
 
-    # --- 8. Generate probabilities ---
+    # --- 8. Generate probabilities (blended ensemble) ---
     model.eval()
     with torch.no_grad():
         fut_logits = model(torch.tensor(future_feat, dtype=torch.float32))
-        probs = torch.softmax(fut_logits / optimal_temp, 1).numpy()
+        nn_probs = torch.softmax(fut_logits / optimal_temp, 1).numpy()
+
+    gbm_probs_fut = gbm.predict_proba(future_feat)
+    probs = nn_weight * nn_probs + gbm_weight * gbm_probs_fut
+    probs = probs / probs.sum(axis=1, keepdims=True)
 
     future = future.copy()
     future["p_home"] = probs[:, 0]
@@ -421,7 +481,9 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     val_size = len(true_list)
     correct_count = int(acc * val_size)
     improvement_pct = round((acc - baseline_acc) * 100, 1)
-    reliability_score = round(max(0, min(100, (1.5 - logloss) / 1.5 * 100)), 1)
+    # Reliability: improvement over a random model (log-loss = log(3) ≈ 1.099)
+    random_logloss = np.log(3)
+    reliability_score = round(max(0.0, min(100.0, (random_logloss - logloss) / random_logloss * 100)), 1)
 
     if optimal_temp < 0.8:
         confidence_label = "Very High"
@@ -462,8 +524,11 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
             "total_tested": val_size,
             "reliability_score": reliability_score,
             "confidence_label": confidence_label,
+            "random_logloss": round(random_logloss, 3),
             "matches_played": len(played),
             "matches_remaining": len(future),
+            "nn_weight": round(nn_weight, 2),
+            "gbm_weight": round(gbm_weight, 2),
         },
         "classification_report": class_report,
         "charts": {
