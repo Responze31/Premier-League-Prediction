@@ -1,3 +1,5 @@
+import os
+import json
 import numpy as np
 import pandas as pd
 import torch
@@ -13,13 +15,21 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
+from datetime import datetime
 
 from src.data_loader import get_matches
 from src.features import get_res, teams_form_enhanced, add_team_strength
 from src.model import MatchDS, Net
 
 
-FEAT_COLS = ["h_gf", "h_ga", "a_gf", "a_ga", "h_strength", "a_strength", "h_gd", "a_gd"]
+FEAT_COLS = [
+    "h_gf", "h_ga", "a_gf", "a_ga",
+    "h_strength", "a_strength", "h_gd", "a_gd",
+    "strength_diff", "gd_diff",
+    "h_momentum", "a_momentum",
+    "h_rest", "a_rest",
+    "h2h_home_wr",
+]
 
 
 def _fig_to_base64(fig):
@@ -30,6 +40,65 @@ def _fig_to_base64(fig):
     return base64.b64encode(buf.read()).decode("utf-8")
 
 
+def _clean_outputs(output_dir):
+    """Delete all existing output files."""
+    if os.path.exists(output_dir):
+        for f in os.listdir(output_dir):
+            filepath = os.path.join(output_dir, f)
+            if os.path.isfile(filepath):
+                os.remove(filepath)
+
+
+def _vectorized_simulate(base_probs, home_idx, away_idx, current_points_arr, n_sims, n_teams):
+    """Run all Monte Carlo simulations in vectorized numpy."""
+    NOISE_STD = 0.20
+    FORM_IMPACT = 0.05
+    n_matches = len(home_idx)
+
+    sim_points = np.tile(current_points_arr, (n_sims, 1)).astype(np.float64)
+    team_form = np.zeros((n_sims, n_teams))
+
+    arange = np.arange(n_sims)
+
+    for m in range(n_matches):
+        h_idx = home_idx[m]
+        a_idx = away_idx[m]
+
+        p_batch = np.tile(base_probs[m], (n_sims, 1))
+        p_batch[:, 0] += team_form[:, h_idx] * FORM_IMPACT
+        p_batch[:, 1] += team_form[:, a_idx] * FORM_IMPACT
+
+        noise = np.random.normal(0, NOISE_STD, (n_sims, 3))
+        p_batch = np.maximum(p_batch + noise, 0.05)
+        p_batch = p_batch / p_batch.sum(axis=1, keepdims=True)
+
+        cumulative = np.cumsum(p_batch, axis=1)
+        u = np.random.rand(n_sims, 1)
+        outcomes = (u >= cumulative).sum(axis=1)  # 0, 1, or 2
+
+        home_win = outcomes == 0
+        away_win = outcomes == 1
+        draw = outcomes == 2
+
+        sim_points[arange, h_idx] += home_win * 3
+        sim_points[arange, a_idx] += away_win * 3
+        sim_points[arange, h_idx] += draw * 1
+        sim_points[arange, a_idx] += draw * 1
+
+        team_form[home_win, h_idx] = np.minimum(team_form[home_win, h_idx] + 1, 3)
+        team_form[home_win, a_idx] = np.maximum(team_form[home_win, a_idx] - 1, -3)
+        team_form[away_win, a_idx] = np.minimum(team_form[away_win, a_idx] + 1, 3)
+        team_form[away_win, h_idx] = np.maximum(team_form[away_win, h_idx] - 1, -3)
+        team_form[draw, h_idx] *= 0.5
+        team_form[draw, a_idx] *= 0.5
+
+    avg_points = sim_points.mean(axis=0)
+    title_winners = np.argmax(sim_points, axis=1)
+    title_counts = np.bincount(title_winners, minlength=n_teams)
+
+    return avg_points, title_counts
+
+
 def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     """Run the full prediction pipeline. Returns a dict with all results."""
 
@@ -37,18 +106,24 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
         if progress_callback:
             progress_callback(msg)
 
-    # --- 1. Load training data (2023/24 season) ---
-    update("Loading 2023/24 training data...")
+    # --- 1. Load training data (multiple seasons) ---
+    update("Loading training data...")
     data = []
-    for m in get_matches(2023):
-        if m["status"] == "FINISHED":
-            data.append({
-                "date": m["utcDate"],
-                "home": m["homeTeam"]["name"],
-                "away": m["awayTeam"]["name"],
-                "hg": m["score"]["fullTime"]["home"],
-                "ag": m["score"]["fullTime"]["away"],
-            })
+    for season in [2022, 2023]:
+        try:
+            matches = get_matches(season)
+            for m in matches:
+                if m["status"] == "FINISHED":
+                    data.append({
+                        "date": m["utcDate"],
+                        "home": m["homeTeam"]["name"],
+                        "away": m["awayTeam"]["name"],
+                        "hg": m["score"]["fullTime"]["home"],
+                        "ag": m["score"]["fullTime"]["away"],
+                    })
+            update(f"Loaded {season}/{str(season+1)[-2:]} season ({sum(1 for m in matches if m['status']=='FINISHED')} matches)")
+        except Exception:
+            update(f"Skipping {season}/{str(season+1)[-2:]} season (not available on this API tier)")
 
     df = pd.DataFrame(data).sort_values("date").reset_index(drop=True)
     df["res"] = df.apply(get_res, axis=1)
@@ -69,16 +144,22 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     Xtr = sc.fit_transform(Xtr)
     Xva = sc.transform(Xva)
 
-    # --- 3. Train model ---
+    # --- 3. Train model with early stopping + LR scheduler ---
     update("Training neural network...")
     train_dl = DataLoader(MatchDS(Xtr, ytr), batch_size=32, shuffle=True)
     val_dl = DataLoader(MatchDS(Xva, yva), batch_size=256)
 
     model = Net(X.shape[1])
-    opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+    opt = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
     loss_fn = nn.CrossEntropyLoss()
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, mode="min", factor=0.5, patience=5, min_lr=1e-5)
 
     train_losses, val_losses = [], []
+    best_val_loss = float("inf")
+    patience_counter = 0
+    early_stop_patience = 10
+    best_model_state = None
+
     for e in range(epochs):
         model.train()
         tot = 0
@@ -96,10 +177,28 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
         with torch.no_grad():
             for xb, yb in val_dl:
                 val_tot += loss_fn(model(xb), yb).item()
-        val_losses.append(val_tot / len(val_dl))
+        val_loss = val_tot / len(val_dl)
+        val_losses.append(val_loss)
+
+        scheduler.step(val_loss)
+
+        # Early stopping
+        if val_loss < best_val_loss:
+            best_val_loss = val_loss
+            patience_counter = 0
+            best_model_state = {k: v.clone() for k, v in model.state_dict().items()}
+        else:
+            patience_counter += 1
 
         if (e + 1) % 10 == 0:
             update(f"Epoch {e+1}/{epochs} | Train {train_losses[-1]:.4f} | Val {val_losses[-1]:.4f}")
+
+        if patience_counter >= early_stop_patience:
+            update(f"Early stopping at epoch {e+1}")
+            break
+
+    if best_model_state:
+        model.load_state_dict(best_model_state)
 
     # --- 4. Temperature scaling ---
     update("Calibrating probabilities...")
@@ -184,10 +283,13 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     future["p_away"] = probs[:, 1]
     future["p_draw"] = probs[:, 2]
 
-    # --- 9. Monte Carlo simulation ---
+    # --- 9. Vectorized Monte Carlo simulation ---
     teams = pd.unique(df25[["home", "away"]].values.ravel())
-    current_points = {t: 0 for t in teams}
+    team_list = list(teams)
+    team_to_idx = {t: i for i, t in enumerate(team_list)}
+    n_teams = len(team_list)
 
+    current_points = {t: 0 for t in teams}
     for _, r in played.iterrows():
         if r.hg > r.ag:
             current_points[r.home] += 3
@@ -197,54 +299,23 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
             current_points[r.home] += 1
             current_points[r.away] += 1
 
-    def simulate():
-        pts = current_points.copy()
-        team_form = {t: 0 for t in teams}
-        NOISE_STD = 0.20
-        FORM_IMPACT = 0.05
-
-        for _, r in future.iterrows():
-            p = np.array([r.p_home, r.p_away, r.p_draw])
-            p = p / p.sum()
-
-            noise = np.random.normal(0, NOISE_STD, 3)
-            p[0] += team_form[r.home] * FORM_IMPACT
-            p[1] += team_form[r.away] * FORM_IMPACT
-            p = np.maximum(p + noise, 0.05)
-            p = p / p.sum()
-
-            res = np.random.choice([0, 1, 2], p=p)
-
-            if res == 0:
-                pts[r.home] += 3
-                team_form[r.home] = min(team_form[r.home] + 1, 3)
-                team_form[r.away] = max(team_form[r.away] - 1, -3)
-            elif res == 1:
-                pts[r.away] += 3
-                team_form[r.away] = min(team_form[r.away] + 1, 3)
-                team_form[r.home] = max(team_form[r.home] - 1, -3)
-            else:
-                pts[r.home] += 1
-                pts[r.away] += 1
-                team_form[r.home] *= 0.5
-                team_form[r.away] *= 0.5
-
-        return pts
-
-    cumulative_points = {t: 0 for t in teams}
-    title_wins = {t: 0 for t in teams}
+    current_points_arr = np.array([current_points[t] for t in team_list])
+    home_idx = np.array([team_to_idx[t] for t in future["home"].values])
+    away_idx = np.array([team_to_idx[t] for t in future["away"].values])
+    base_probs = np.column_stack([
+        future["p_home"].values,
+        future["p_away"].values,
+        future["p_draw"].values,
+    ])
 
     update(f"Running {n_sims} Monte Carlo simulations...")
-    for i in range(n_sims):
-        sim_points = simulate()
-        winner = max(sim_points, key=sim_points.get)
-        title_wins[winner] += 1
-        for team in teams:
-            cumulative_points[team] += sim_points[team]
-        if (i + 1) % 200 == 0:
-            update(f"Simulations: {i+1}/{n_sims}")
+    avg_points_arr, title_counts = _vectorized_simulate(
+        base_probs, home_idx, away_idx, current_points_arr, n_sims, n_teams,
+    )
+    update(f"Simulations complete")
 
-    avg_points = {t: cumulative_points[t] / n_sims for t in teams}
+    avg_points = {team_list[i]: avg_points_arr[i] for i in range(n_teams)}
+    title_wins = {team_list[i]: int(title_counts[i]) for i in range(n_teams)}
 
     # --- 10. Build final table ---
     update("Building results table...")
@@ -332,7 +403,7 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     # Projected points bar chart
     top_results = results_df.head(20)
     fig4, ax4 = plt.subplots(figsize=(10, 6))
-    colors = ["#FFD700" if i == 0 else "#C0C0C0" if i == 1 else "#CD7F32" if i == 2 else "#3498db"
+    colors = ["#38b764" if i == 0 else "#58a6ff" if i < 4 else "#8b949e"
               for i in range(len(top_results))]
     bars = ax4.barh(range(len(top_results)), top_results["Proj"].values, color=colors)
     ax4.set_yticks(range(len(top_results)))
@@ -346,6 +417,33 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
     fig4.tight_layout()
     points_chart = _fig_to_base64(fig4)
 
+    # --- 12. Compute human-friendly metrics ---
+    val_size = len(true_list)
+    correct_count = int(acc * val_size)
+    improvement_pct = round((acc - baseline_acc) * 100, 1)
+    reliability_score = round(max(0, min(100, (1.5 - logloss) / 1.5 * 100)), 1)
+
+    if optimal_temp < 0.8:
+        confidence_label = "Very High"
+    elif optimal_temp < 1.1:
+        confidence_label = "Well Calibrated"
+    elif optimal_temp < 1.5:
+        confidence_label = "Moderate"
+    else:
+        confidence_label = "Conservative"
+
+    # --- 13. Save outputs (clean old ones first) ---
+    output_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
+    _clean_outputs(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    with open(os.path.join(output_dir, f"results_{ts}.json"), "w") as f:
+        json.dump(
+            {"table": results_df.to_dict(orient="records"),
+             "metrics": {"accuracy": round(acc, 3), "log_loss": round(logloss, 3)}},
+            f, indent=2,
+        )
+
     update("Done!")
 
     return {
@@ -356,7 +454,14 @@ def run_pipeline(n_sims=1000, epochs=50, progress_callback=None):
             "baseline_accuracy": round(baseline_acc, 3),
             "temperature": round(optimal_temp, 3),
             "n_simulations": n_sims,
-            "epochs": epochs,
+            "epochs": len(train_losses),
+            "accuracy_pct": round(acc * 100, 1),
+            "baseline_pct": round(baseline_acc * 100, 1),
+            "improvement_pct": improvement_pct,
+            "correct_count": correct_count,
+            "total_tested": val_size,
+            "reliability_score": reliability_score,
+            "confidence_label": confidence_label,
             "matches_played": len(played),
             "matches_remaining": len(future),
         },

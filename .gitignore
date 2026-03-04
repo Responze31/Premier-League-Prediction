@@ -1,5 +1,29 @@
+# Environment
 .env
+.venv/
+venv/
+env/
+
+# Python
 __pycache__/
-outputs/
-.DS_Store
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# IDE
 .vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project outputs
+outputs/
+
+# Jupyter
+.ipynb_checkpoints/

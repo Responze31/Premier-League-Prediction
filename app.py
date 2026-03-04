@@ -1,5 +1,3 @@
-import os
-import json
 import threading
 from datetime import datetime
 
@@ -35,17 +33,6 @@ def _run_simulation(n_sims, epochs):
         )
         simulation_state["results"] = results
         simulation_state["last_run"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        # Also save to outputs/
-        output_dir = os.path.join(os.path.dirname(__file__), "outputs")
-        os.makedirs(output_dir, exist_ok=True)
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        with open(os.path.join(output_dir, f"results_{ts}.json"), "w") as f:
-            json.dump(
-                {"table": results["table"], "metrics": results["metrics"]},
-                f,
-                indent=2,
-            )
     except Exception as e:
         simulation_state["error"] = str(e)
     finally:

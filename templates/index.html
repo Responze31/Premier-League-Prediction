@@ -4,12 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Premier League Predictor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <h1>Premier League Predictor</h1>
-        <p class="subtitle">Neural Network Monte Carlo Simulation</p>
+        <p class="subtitle">Neural Network &middot; Monte Carlo Simulation</p>
     </header>
 
     <main>
@@ -24,58 +27,182 @@
                     <label for="epochs">Training Epochs</label>
                     <input type="number" id="epochs" value="50" min="10" max="200" step="10">
                 </div>
-                <button id="run-btn" onclick="runSimulation()">Run Simulation</button>
+                <button id="run-btn" onclick="runSimulation()">
+                    <span class="btn-text">Run Simulation</span>
+                </button>
             </div>
             {% if last_run %}
             <p class="last-run">Last run: {{ last_run }}</p>
             {% endif %}
         </section>
 
-        <!-- Progress -->
-        <section id="progress-section" class="card" style="display:none;">
-            <h2>Progress</h2>
-            <div class="progress-bar-container">
-                <div id="progress-bar" class="progress-bar"></div>
+        <!-- Progress Pipeline -->
+        <section id="progress-section" class="card progress-card" style="display:none;">
+            <h2>Running Simulation</h2>
+            <div class="pipeline-wrapper">
+                <div class="pipeline">
+                    <div class="pipeline-step" id="step-load">
+                        <div class="step-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        </div>
+                        <div class="step-info">
+                            <span class="step-title">Loading Data</span>
+                            <span class="step-desc">Fetching match data from API</span>
+                        </div>
+                        <div class="step-status">
+                            <div class="step-spinner"></div>
+                            <svg class="step-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                    </div>
+                    <div class="pipeline-connector"></div>
+                    <div class="pipeline-step" id="step-features">
+                        <div class="step-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        </div>
+                        <div class="step-info">
+                            <span class="step-title">Engineering Features</span>
+                            <span class="step-desc">Computing form, strength, momentum</span>
+                        </div>
+                        <div class="step-status">
+                            <div class="step-spinner"></div>
+                            <svg class="step-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                    </div>
+                    <div class="pipeline-connector"></div>
+                    <div class="pipeline-step" id="step-train">
+                        <div class="step-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                        </div>
+                        <div class="step-info">
+                            <span class="step-title">Training Model</span>
+                            <span class="step-desc">Neural network learning patterns</span>
+                        </div>
+                        <div class="step-status">
+                            <div class="step-spinner"></div>
+                            <svg class="step-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                    </div>
+                    <div class="pipeline-connector"></div>
+                    <div class="pipeline-step" id="step-calibrate">
+                        <div class="step-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                        </div>
+                        <div class="step-info">
+                            <span class="step-title">Calibrating</span>
+                            <span class="step-desc">Tuning prediction confidence</span>
+                        </div>
+                        <div class="step-status">
+                            <div class="step-spinner"></div>
+                            <svg class="step-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                    </div>
+                    <div class="pipeline-connector"></div>
+                    <div class="pipeline-step" id="step-simulate">
+                        <div class="step-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8" height="8" rx="1"/><rect x="14" y="2" width="8" height="8" rx="1"/><rect x="2" y="14" width="8" height="8" rx="1"/><rect x="14" y="14" width="8" height="8" rx="1"/><circle cx="6" cy="6" r="1"/><circle cx="18" cy="6" r="1"/><circle cx="6" cy="18" r="1"/><circle cx="18" cy="18" r="1"/><circle cx="18" cy="14.5" r="0.5"/><circle cx="14.5" cy="18" r="0.5"/></svg>
+                        </div>
+                        <div class="step-info">
+                            <span class="step-title">Simulating Season</span>
+                            <span class="step-desc">Monte Carlo simulations</span>
+                        </div>
+                        <div class="step-status">
+                            <div class="step-spinner"></div>
+                            <svg class="step-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Floating particles -->
+                <div class="particles" id="particles"></div>
             </div>
-            <div id="progress-log" class="progress-log"></div>
+
+            <!-- Sub-progress -->
+            <div id="sub-progress" class="sub-progress" style="display:none;">
+                <div class="sub-track">
+                    <div id="sub-fill" class="sub-fill"></div>
+                </div>
+                <span id="sub-text" class="sub-text"></span>
+            </div>
         </section>
 
         <!-- Error -->
-        <div id="error-section" class="card error" style="display:none;">
+        <div id="error-section" class="card error-card" style="display:none;">
             <h2>Error</h2>
             <p id="error-message"></p>
         </div>
 
         {% if results %}
-        <!-- Metrics -->
-        <section class="card metrics-section">
-            <h2>Model Performance</h2>
-            <div class="metrics-grid">
-                <div class="metric">
-                    <span class="metric-value">{{ "%.1f"|format(results.metrics.accuracy * 100) }}%</span>
-                    <span class="metric-label">Accuracy</span>
+        <!-- How Good Are Our Predictions -->
+        <section class="card">
+            <h2>How Good Are Our Predictions?</h2>
+            <div class="metrics-hero">
+                <div class="metric-primary">
+                    <div class="accuracy-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+                            <circle class="ring-progress" cx="60" cy="60" r="54" fill="none" stroke="#38b764" stroke-width="8"
+                                    stroke-dasharray="{{ (results.metrics.accuracy_pct * 3.393)|round(1) }} 339.3"
+                                    stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                        </svg>
+                        <span class="ring-value">{{ results.metrics.accuracy_pct }}%</span>
+                    </div>
+                    <span class="metric-title">Model Accuracy</span>
+                    <span class="metric-desc">{{ results.metrics.correct_count }} of {{ results.metrics.total_tested }} test matches predicted correctly</span>
                 </div>
-                <div class="metric">
-                    <span class="metric-value">{{ "%.1f"|format(results.metrics.baseline_accuracy * 100) }}%</span>
-                    <span class="metric-label">Baseline</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-value">{{ "%.3f"|format(results.metrics.log_loss) }}</span>
-                    <span class="metric-label">Log Loss</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-value">{{ "%.3f"|format(results.metrics.temperature) }}</span>
-                    <span class="metric-label">Temperature</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-value">{{ results.metrics.matches_played }}</span>
-                    <span class="metric-label">Played</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-value">{{ results.metrics.matches_remaining }}</span>
-                    <span class="metric-label">Remaining</span>
+
+                <div class="metric-comparison">
+                    <div class="comparison-item">
+                        <span class="comparison-label">Random Guessing</span>
+                        <div class="comparison-bar">
+                            <div class="bar-fill baseline" style="width: {{ results.metrics.baseline_pct }}%">
+                                {{ results.metrics.baseline_pct }}%
+                            </div>
+                        </div>
+                    </div>
+                    <div class="comparison-item">
+                        <span class="comparison-label">Our Model</span>
+                        <div class="comparison-bar">
+                            <div class="bar-fill model" style="width: {{ results.metrics.accuracy_pct }}%">
+                                {{ results.metrics.accuracy_pct }}%
+                            </div>
+                        </div>
+                    </div>
+                    <p class="improvement-text">Beats random guessing by {{ results.metrics.improvement_pct }}%</p>
                 </div>
             </div>
+
+            <div class="metrics-secondary">
+                <div class="metric-card">
+                    <span class="metric-value accent">{{ results.metrics.reliability_score }}%</span>
+                    <span class="metric-label">Prediction Reliability</span>
+                    <span class="metric-hint">How well-calibrated the probability estimates are</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-value">{{ results.metrics.confidence_label }}</span>
+                    <span class="metric-label">Confidence Level</span>
+                    <span class="metric-hint">How confident the model is in its predictions</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-value">{{ results.metrics.matches_played }}</span>
+                    <span class="metric-label">Matches Played</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-value">{{ results.metrics.matches_remaining }}</span>
+                    <span class="metric-label">Matches to Predict</span>
+                </div>
+            </div>
+
+            <details class="technical-details">
+                <summary>Technical Details</summary>
+                <div class="tech-grid">
+                    <div><strong>Accuracy:</strong> {{ "%.3f"|format(results.metrics.accuracy) }}</div>
+                    <div><strong>Log Loss:</strong> {{ "%.3f"|format(results.metrics.log_loss) }}</div>
+                    <div><strong>Temperature:</strong> {{ "%.3f"|format(results.metrics.temperature) }}</div>
+                    <div><strong>Baseline:</strong> {{ "%.3f"|format(results.metrics.baseline_accuracy) }}</div>
+                    <div><strong>Simulations:</strong> {{ results.metrics.n_simulations }}</div>
+                    <div><strong>Epochs:</strong> {{ results.metrics.epochs }}</div>
+                </div>
+            </details>
         </section>
 
         <!-- Predicted Table -->
@@ -86,7 +213,7 @@
                     <thead>
                         <tr>
                             <th class="pos">#</th>
-                            <th class="team">Team</th>
+                            <th class="team-col">Team</th>
                             <th>P</th>
                             <th>W</th>
                             <th>D</th>
@@ -95,19 +222,15 @@
                             <th>GA</th>
                             <th>GD</th>
                             <th>Pts</th>
-                            <th class="proj">Proj</th>
-                            <th class="title">Title%</th>
+                            <th class="proj-col">Proj</th>
+                            <th class="title-col">Title%</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in results.table %}
-                        <tr class="
-                            {% if loop.index <= 4 %}ucl{% endif %}
-                            {% if loop.index == 5 %}uel{% endif %}
-                            {% if loop.index >= 18 %}relegation{% endif %}
-                        ">
+                        <tr class="{% if loop.index <= 4 %}zone-ucl{% elif loop.index == 5 %}zone-uel{% elif loop.index >= 18 %}zone-rel{% endif %}">
                             <td class="pos">{{ loop.index }}</td>
-                            <td class="team">{{ row.Team }}</td>
+                            <td class="team-col">{{ row.Team }}</td>
                             <td>{{ row.P }}</td>
                             <td>{{ row.W }}</td>
                             <td>{{ row.D }}</td>
@@ -116,17 +239,17 @@
                             <td>{{ row.GA }}</td>
                             <td>{{ row.GD }}</td>
                             <td><strong>{{ row.Pts }}</strong></td>
-                            <td class="proj"><strong>{{ row.Proj }}</strong></td>
-                            <td class="title">{{ row["Title%"] }}%</td>
+                            <td class="proj-col"><strong>{{ row.Proj }}</strong></td>
+                            <td class="title-col">{{ row["Title%"] }}%</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             <div class="table-legend">
-                <span class="legend-item"><span class="dot ucl-dot"></span> Champions League</span>
-                <span class="legend-item"><span class="dot uel-dot"></span> Europa League</span>
-                <span class="legend-item"><span class="dot rel-dot"></span> Relegation</span>
+                <span class="legend-item"><span class="dot dot-ucl"></span> Champions League</span>
+                <span class="legend-item"><span class="dot dot-uel"></span> Europa League</span>
+                <span class="legend-item"><span class="dot dot-rel"></span> Relegation</span>
             </div>
         </section>
 
@@ -134,19 +257,19 @@
         <section class="card">
             <h2>Analysis</h2>
             <div class="charts-grid">
-                <div class="chart-container">
+                <div class="chart-box">
                     <h3>Projected Points</h3>
                     <img src="data:image/png;base64,{{ results.charts.projected_points }}" alt="Projected Points">
                 </div>
-                <div class="chart-container">
+                <div class="chart-box">
                     <h3>Training Progress</h3>
                     <img src="data:image/png;base64,{{ results.charts.training }}" alt="Training Curves">
                 </div>
-                <div class="chart-container">
+                <div class="chart-box">
                     <h3>Confusion Matrix</h3>
                     <img src="data:image/png;base64,{{ results.charts.confusion_matrix }}" alt="Confusion Matrix">
                 </div>
-                <div class="chart-container">
+                <div class="chart-box">
                     <h3>Calibration Curves</h3>
                     <img src="data:image/png;base64,{{ results.charts.calibration }}" alt="Calibration">
                 </div>
@@ -154,7 +277,11 @@
         </section>
         {% else %}
         <section class="card empty-state">
-            <p>No simulation results yet. Click <strong>Run Simulation</strong> to start.</p>
+            <div class="empty-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            </div>
+            <p>No simulation results yet.</p>
+            <p class="empty-hint">Click <strong>Run Simulation</strong> to start predicting the season.</p>
         </section>
         {% endif %}
     </main>
@@ -166,19 +293,49 @@
     <script>
         let pollInterval = null;
 
+        const STEP_MAP = [
+            { id: 'step-load', keywords: ['Loading'] },
+            { id: 'step-features', keywords: ['Engineering', 'features', 'Preparing'] },
+            { id: 'step-train', keywords: ['Training', 'Epoch', 'Early stopping'] },
+            { id: 'step-calibrate', keywords: ['Calibrating', 'Computing'] },
+            { id: 'step-simulate', keywords: ['Simulations', 'Monte Carlo', 'Building', 'Generating', 'Simulations complete'] },
+        ];
+
+        function createParticles() {
+            const container = document.getElementById('particles');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                p.style.left = Math.random() * 100 + '%';
+                p.style.animationDuration = (3 + Math.random() * 5) + 's';
+                p.style.animationDelay = Math.random() * 4 + 's';
+                p.style.width = p.style.height = (2 + Math.random() * 4) + 'px';
+                container.appendChild(p);
+            }
+        }
+
         function runSimulation() {
             const btn = document.getElementById('run-btn');
             const progressSection = document.getElementById('progress-section');
-            const progressLog = document.getElementById('progress-log');
-            const progressBar = document.getElementById('progress-bar');
             const errorSection = document.getElementById('error-section');
 
             btn.disabled = true;
-            btn.textContent = 'Running...';
+            btn.querySelector('.btn-text').textContent = 'Running...';
+            btn.classList.add('running');
             progressSection.style.display = 'block';
             errorSection.style.display = 'none';
-            progressLog.innerHTML = '';
-            progressBar.style.width = '0%';
+
+            // Reset all steps
+            STEP_MAP.forEach(s => {
+                const el = document.getElementById(s.id);
+                el.classList.remove('active', 'completed');
+            });
+            document.querySelectorAll('.pipeline-connector').forEach(c => c.classList.remove('lit'));
+            document.getElementById('sub-progress').style.display = 'none';
+
+            createParticles();
 
             const nSims = document.getElementById('n_sims').value;
             const epochs = document.getElementById('epochs').value;
@@ -191,14 +348,15 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'already_running') {
-                    btn.textContent = 'Already Running...';
+                    btn.querySelector('.btn-text').textContent = 'Already Running...';
                     return;
                 }
-                pollInterval = setInterval(pollStatus, 1000);
+                pollInterval = setInterval(pollStatus, 800);
             })
             .catch(err => {
                 btn.disabled = false;
-                btn.textContent = 'Run Simulation';
+                btn.classList.remove('running');
+                btn.querySelector('.btn-text').textContent = 'Run Simulation';
                 document.getElementById('error-message').textContent = err.message;
                 errorSection.style.display = 'block';
             });
@@ -208,16 +366,61 @@
             fetch('/status')
             .then(r => r.json())
             .then(data => {
-                const progressLog = document.getElementById('progress-log');
-                const progressBar = document.getElementById('progress-bar');
+                const progress = data.progress;
+                const lastMsg = progress.length > 0 ? progress[progress.length - 1] : '';
 
-                progressLog.innerHTML = data.progress.map(m => '<div>' + m + '</div>').join('');
-                progressLog.scrollTop = progressLog.scrollHeight;
+                // Determine active step
+                let activeIdx = -1;
+                for (let i = STEP_MAP.length - 1; i >= 0; i--) {
+                    if (STEP_MAP[i].keywords.some(k => lastMsg.includes(k))) {
+                        activeIdx = i;
+                        break;
+                    }
+                }
 
-                // Estimate progress from messages
-                const total = data.progress.length;
-                const pct = Math.min(total * 8, 95);
-                progressBar.style.width = pct + '%';
+                // Also check all messages for completed steps
+                let maxCompletedIdx = -1;
+                for (const msg of progress) {
+                    for (let i = STEP_MAP.length - 1; i >= 0; i--) {
+                        if (STEP_MAP[i].keywords.some(k => msg.includes(k)) && i > maxCompletedIdx) {
+                            maxCompletedIdx = i;
+                        }
+                    }
+                }
+
+                // Update step states
+                STEP_MAP.forEach((step, idx) => {
+                    const el = document.getElementById(step.id);
+                    el.classList.remove('active', 'completed');
+                    if (idx < activeIdx) {
+                        el.classList.add('completed');
+                    } else if (idx === activeIdx) {
+                        el.classList.add('active');
+                    }
+                });
+
+                // Update connectors
+                document.querySelectorAll('.pipeline-connector').forEach((c, idx) => {
+                    c.classList.toggle('lit', idx < activeIdx);
+                });
+
+                // Parse sub-progress
+                const epochMatch = lastMsg.match(/Epoch (\d+)\/(\d+)/);
+                const simMatch = lastMsg.match(/Simulations: (\d+)\/(\d+)/);
+                const subProgress = document.getElementById('sub-progress');
+
+                if (epochMatch || simMatch) {
+                    subProgress.style.display = 'block';
+                    const current = parseInt(epochMatch ? epochMatch[1] : simMatch[1]);
+                    const total = parseInt(epochMatch ? epochMatch[2] : simMatch[2]);
+                    const pct = (current / total * 100).toFixed(0);
+                    document.getElementById('sub-fill').style.width = pct + '%';
+                    document.getElementById('sub-text').textContent = lastMsg;
+                } else if (lastMsg.includes('Early stopping')) {
+                    subProgress.style.display = 'block';
+                    document.getElementById('sub-fill').style.width = '100%';
+                    document.getElementById('sub-text').textContent = lastMsg;
+                }
 
                 if (!data.running) {
                     clearInterval(pollInterval);
@@ -227,22 +430,30 @@
                         document.getElementById('error-message').textContent = data.error;
                         document.getElementById('error-section').style.display = 'block';
                         document.getElementById('run-btn').disabled = false;
-                        document.getElementById('run-btn').textContent = 'Run Simulation';
+                        document.getElementById('run-btn').classList.remove('running');
+                        document.getElementById('run-btn').querySelector('.btn-text').textContent = 'Run Simulation';
                     } else {
-                        progressBar.style.width = '100%';
-                        // Reload page to show results
-                        setTimeout(() => window.location.reload(), 500);
+                        // Mark all completed
+                        STEP_MAP.forEach(step => {
+                            const el = document.getElementById(step.id);
+                            el.classList.remove('active');
+                            el.classList.add('completed');
+                        });
+                        document.querySelectorAll('.pipeline-connector').forEach(c => c.classList.add('lit'));
+                        setTimeout(() => window.location.reload(), 1200);
                     }
                 }
             });
         }
 
-        // If page loads while simulation is running, auto-poll
+        // Auto-poll if page loads while running
         {% if running %}
         document.getElementById('progress-section').style.display = 'block';
         document.getElementById('run-btn').disabled = true;
-        document.getElementById('run-btn').textContent = 'Running...';
-        pollInterval = setInterval(pollStatus, 1000);
+        document.getElementById('run-btn').classList.add('running');
+        document.getElementById('run-btn').querySelector('.btn-text').textContent = 'Running...';
+        createParticles();
+        pollInterval = setInterval(pollStatus, 800);
         {% endif %}
     </script>
 </body>
