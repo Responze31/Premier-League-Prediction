@@ -1,0 +1,370 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --bg: #0f1923;
+    --card: #1a2634;
+    --border: #2a3a4a;
+    --text: #e0e6ed;
+    --text-muted: #8899aa;
+    --accent: #3d195b;
+    --ucl: #1a472a;
+    --uel: #1a3a5c;
+    --rel: #4a1a1a;
+    --gold: #ffd700;
+    --silver: #c0c0c0;
+    --bronze: #cd7f32;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+}
+
+header {
+    background: linear-gradient(135deg, var(--accent), #37003c);
+    padding: 2rem;
+    text-align: center;
+    border-bottom: 3px solid var(--gold);
+}
+
+header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.subtitle {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin-top: 0.3rem;
+}
+
+main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+}
+
+.card h2 {
+    font-size: 1.2rem;
+    margin-bottom: 1rem;
+    color: var(--gold);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.5rem;
+}
+
+/* Controls */
+.controls .control-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.control-group label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.control-group input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    font-size: 1rem;
+    width: 140px;
+}
+
+.control-group input:focus {
+    outline: none;
+    border-color: var(--gold);
+}
+
+#run-btn {
+    background: linear-gradient(135deg, #37003c, var(--accent));
+    color: white;
+    border: 1px solid var(--gold);
+    padding: 0.5rem 2rem;
+    border-radius: 4px;
+    font-size: 1rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s;
+}
+
+#run-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #4a0050, #5a2d82);
+    transform: translateY(-1px);
+}
+
+#run-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.last-run {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.75rem;
+}
+
+/* Progress */
+.progress-bar-container {
+    background: var(--bg);
+    border-radius: 4px;
+    height: 6px;
+    margin-bottom: 1rem;
+    overflow: hidden;
+}
+
+.progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    width: 0%;
+    transition: width 0.3s ease;
+    border-radius: 4px;
+}
+
+.progress-log {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.75rem;
+    max-height: 200px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.progress-log div {
+    padding: 0.15rem 0;
+}
+
+/* Metrics */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 1rem;
+}
+
+.metric {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.metric-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--gold);
+}
+
+.metric-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* League Table */
+.table-wrapper {
+    overflow-x: auto;
+}
+
+.league-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.league-table th {
+    background: var(--bg);
+    color: var(--text-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    padding: 0.6rem 0.5rem;
+    text-align: center;
+    border-bottom: 2px solid var(--border);
+    position: sticky;
+    top: 0;
+}
+
+.league-table th.team,
+.league-table td.team {
+    text-align: left;
+    padding-left: 0.75rem;
+}
+
+.league-table td {
+    padding: 0.5rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+}
+
+.league-table tr:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.league-table tr.ucl {
+    border-left: 3px solid #2ecc71;
+}
+
+.league-table tr.uel {
+    border-left: 3px solid #3498db;
+}
+
+.league-table tr.relegation {
+    border-left: 3px solid #e74c3c;
+}
+
+.league-table td.pos {
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.league-table td.team {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.league-table td.proj {
+    color: var(--gold);
+    font-weight: 700;
+}
+
+.league-table td.title {
+    color: #2ecc71;
+}
+
+.table-legend {
+    display: flex;
+    gap: 1.5rem;
+    margin-top: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+}
+
+.ucl-dot { background: #2ecc71; }
+.uel-dot { background: #3498db; }
+.rel-dot { background: #e74c3c; }
+
+/* Charts */
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: 1.5rem;
+}
+
+.chart-container {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1rem;
+}
+
+.chart-container h3 {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    margin-bottom: 0.75rem;
+    text-align: center;
+}
+
+.chart-container img {
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+
+/* Empty state */
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-muted);
+}
+
+.empty-state strong {
+    color: var(--gold);
+}
+
+/* Error */
+.error {
+    border-color: #e74c3c;
+}
+
+.error h2 {
+    color: #e74c3c;
+}
+
+.error p {
+    color: #e74c3c;
+    font-family: monospace;
+    font-size: 0.9rem;
+}
+
+/* Footer */
+footer {
+    text-align: center;
+    padding: 1.5rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    border-top: 1px solid var(--border);
+    margin-top: 2rem;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    header h1 { font-size: 1.4rem; }
+    main { padding: 1rem; }
+    .controls .control-row { flex-direction: column; align-items: stretch; }
+    .control-group input { width: 100%; }
+    #run-btn { width: 100%; }
+    .charts-grid { grid-template-columns: 1fr; }
+    .metrics-grid { grid-template-columns: repeat(3, 1fr); }
+}

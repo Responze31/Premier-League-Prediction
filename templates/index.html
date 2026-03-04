@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Premier League Predictor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header>
+        <h1>Premier League Predictor</h1>
+        <p class="subtitle">Neural Network Monte Carlo Simulation</p>
+    </header>
+
+    <main>
+        <!-- Controls -->
+        <section class="controls card">
+            <div class="control-row">
+                <div class="control-group">
+                    <label for="n_sims">Simulations</label>
+                    <input type="number" id="n_sims" value="1000" min="100" max="10000" step="100">
+                </div>
+                <div class="control-group">
+                    <label for="epochs">Training Epochs</label>
+                    <input type="number" id="epochs" value="50" min="10" max="200" step="10">
+                </div>
+                <button id="run-btn" onclick="runSimulation()">Run Simulation</button>
+            </div>
+            {% if last_run %}
+            <p class="last-run">Last run: {{ last_run }}</p>
+            {% endif %}
+        </section>
+
+        <!-- Progress -->
+        <section id="progress-section" class="card" style="display:none;">
+            <h2>Progress</h2>
+            <div class="progress-bar-container">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="progress-log" class="progress-log"></div>
+        </section>
+
+        <!-- Error -->
+        <div id="error-section" class="card error" style="display:none;">
+            <h2>Error</h2>
+            <p id="error-message"></p>
+        </div>
+
+        {% if results %}
+        <!-- Metrics -->
+        <section class="card metrics-section">
+            <h2>Model Performance</h2>
+            <div class="metrics-grid">
+                <div class="metric">
+                    <span class="metric-value">{{ "%.1f"|format(results.metrics.accuracy * 100) }}%</span>
+                    <span class="metric-label">Accuracy</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-value">{{ "%.1f"|format(results.metrics.baseline_accuracy * 100) }}%</span>
+                    <span class="metric-label">Baseline</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-value">{{ "%.3f"|format(results.metrics.log_loss) }}</span>
+                    <span class="metric-label">Log Loss</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-value">{{ "%.3f"|format(results.metrics.temperature) }}</span>
+                    <span class="metric-label">Temperature</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-value">{{ results.metrics.matches_played }}</span>
+                    <span class="metric-label">Played</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-value">{{ results.metrics.matches_remaining }}</span>
+                    <span class="metric-label">Remaining</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Predicted Table -->
+        <section class="card">
+            <h2>Predicted Final Table</h2>
+            <div class="table-wrapper">
+                <table class="league-table">
+                    <thead>
+                        <tr>
+                            <th class="pos">#</th>
+                            <th class="team">Team</th>
+                            <th>P</th>
+                            <th>W</th>
+                            <th>D</th>
+                            <th>L</th>
+                            <th>GF</th>
+                            <th>GA</th>
+                            <th>GD</th>
+                            <th>Pts</th>
+                            <th class="proj">Proj</th>
+                            <th class="title">Title%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in results.table %}
+                        <tr class="
+                            {% if loop.index <= 4 %}ucl{% endif %}
+                            {% if loop.index == 5 %}uel{% endif %}
+                            {% if loop.index >= 18 %}relegation{% endif %}
+                        ">
+                            <td class="pos">{{ loop.index }}</td>
+                            <td class="team">{{ row.Team }}</td>
+                            <td>{{ row.P }}</td>
+                            <td>{{ row.W }}</td>
+                            <td>{{ row.D }}</td>
+                            <td>{{ row.L }}</td>
+                            <td>{{ row.GF }}</td>
+                            <td>{{ row.GA }}</td>
+                            <td>{{ row.GD }}</td>
+                            <td><strong>{{ row.Pts }}</strong></td>
+                            <td class="proj"><strong>{{ row.Proj }}</strong></td>
+                            <td class="title">{{ row["Title%"] }}%</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-legend">
+                <span class="legend-item"><span class="dot ucl-dot"></span> Champions League</span>
+                <span class="legend-item"><span class="dot uel-dot"></span> Europa League</span>
+                <span class="legend-item"><span class="dot rel-dot"></span> Relegation</span>
+            </div>
+        </section>
+
+        <!-- Charts -->
+        <section class="card">
+            <h2>Analysis</h2>
+            <div class="charts-grid">
+                <div class="chart-container">
+                    <h3>Projected Points</h3>
+                    <img src="data:image/png;base64,{{ results.charts.projected_points }}" alt="Projected Points">
+                </div>
+                <div class="chart-container">
+                    <h3>Training Progress</h3>
+                    <img src="data:image/png;base64,{{ results.charts.training }}" alt="Training Curves">
+                </div>
+                <div class="chart-container">
+                    <h3>Confusion Matrix</h3>
+                    <img src="data:image/png;base64,{{ results.charts.confusion_matrix }}" alt="Confusion Matrix">
+                </div>
+                <div class="chart-container">
+                    <h3>Calibration Curves</h3>
+                    <img src="data:image/png;base64,{{ results.charts.calibration }}" alt="Calibration">
+                </div>
+            </div>
+        </section>
+        {% else %}
+        <section class="card empty-state">
+            <p>No simulation results yet. Click <strong>Run Simulation</strong> to start.</p>
+        </section>
+        {% endif %}
+    </main>
+
+    <footer>
+        <p>Premier League Predictor &mdash; Neural Network + Monte Carlo Simulation</p>
+    </footer>
+
+    <script>
+        let pollInterval = null;
+
+        function runSimulation() {
+            const btn = document.getElementById('run-btn');
+            const progressSection = document.getElementById('progress-section');
+            const progressLog = document.getElementById('progress-log');
+            const progressBar = document.getElementById('progress-bar');
+            const errorSection = document.getElementById('error-section');
+
+            btn.disabled = true;
+            btn.textContent = 'Running...';
+            progressSection.style.display = 'block';
+            errorSection.style.display = 'none';
+            progressLog.innerHTML = '';
+            progressBar.style.width = '0%';
+
+            const nSims = document.getElementById('n_sims').value;
+            const epochs = document.getElementById('epochs').value;
+
+            fetch('/run', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({n_sims: parseInt(nSims), epochs: parseInt(epochs)})
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'already_running') {
+                    btn.textContent = 'Already Running...';
+                    return;
+                }
+                pollInterval = setInterval(pollStatus, 1000);
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.textContent = 'Run Simulation';
+                document.getElementById('error-message').textContent = err.message;
+                errorSection.style.display = 'block';
+            });
+        }
+
+        function pollStatus() {
+            fetch('/status')
+            .then(r => r.json())
+            .then(data => {
+                const progressLog = document.getElementById('progress-log');
+                const progressBar = document.getElementById('progress-bar');
+
+                progressLog.innerHTML = data.progress.map(m => '<div>' + m + '</div>').join('');
+                progressLog.scrollTop = progressLog.scrollHeight;
+
+                // Estimate progress from messages
+                const total = data.progress.length;
+                const pct = Math.min(total * 8, 95);
+                progressBar.style.width = pct + '%';
+
+                if (!data.running) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+
+                    if (data.error) {
+                        document.getElementById('error-message').textContent = data.error;
+                        document.getElementById('error-section').style.display = 'block';
+                        document.getElementById('run-btn').disabled = false;
+                        document.getElementById('run-btn').textContent = 'Run Simulation';
+                    } else {
+                        progressBar.style.width = '100%';
+                        // Reload page to show results
+                        setTimeout(() => window.location.reload(), 500);
+                    }
+                }
+            });
+        }
+
+        // If page loads while simulation is running, auto-poll
+        {% if running %}
+        document.getElementById('progress-section').style.display = 'block';
+        document.getElementById('run-btn').disabled = true;
+        document.getElementById('run-btn').textContent = 'Running...';
+        pollInterval = setInterval(pollStatus, 1000);
+        {% endif %}
+    </script>
+</body>
+</html>
